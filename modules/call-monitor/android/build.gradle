@@ -1,0 +1,33 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.callmonitor'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.callmonitor"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Room database components (runtime only for syntax check)
+  def room_version = "2.6.1"
+  implementation "androidx.room:room-runtime:$room_version"
+  implementation "androidx.room:room-ktx:$room_version"
+
+  // Retrofit & Networking
+  implementation "com.squareup.retrofit2:retrofit:2.9.0"
+  implementation "com.squareup.retrofit2:converter-gson:2.9.0"
+  implementation "com.squareup.okhttp3:logging-interceptor:4.12.0"
+
+  // WorkManager for background syncing
+  implementation "androidx.work:work-runtime-ktx:2.9.0"
+}

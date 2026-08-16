@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["CallMonitorModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.callmonitor.CallMonitorModule"]
+  }
+}

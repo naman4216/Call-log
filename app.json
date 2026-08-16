@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Call_Log",
+    "name": "Realme Music",
     "slug": "Call_Log",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,9 +8,18 @@
     "scheme": "calllog",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.callmonitor"
     },
     "android": {
+      "package": "com.callmonitor",
+      "permissions": [
+        "android.permission.READ_CALL_LOG",
+        "android.permission.READ_PHONE_STATE",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -32,7 +41,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "./plugins/withCallMonitor"
     ],
     "experiments": {
       "typedRoutes": true,
