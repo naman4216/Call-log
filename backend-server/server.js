@@ -1,39 +1,30 @@
+require('dotenv').config();
 const express = require('express');
-const sqlite3 = require('sqlite3').verbose();
-const path = require('path');
+const mongoose = require('mongoose');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const SECURITY_TOKEN = process.env.SECURITY_TOKEN || 'dad-super-token';
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/callLogs';
 
-// Connect to SQLite Database
-const dbPath = path.join(__dirname, 'database.db');
-const db = new sqlite3.Database(dbPath, (err) => {
-  if (err) {
-    console.error('Error opening database', err.message);
-  } else {
-    console.log('Connected to SQLite database.');
-    db.run(`
-      CREATE TABLE IF NOT EXISTS call_logs (
-        id TEXT PRIMARY KEY,
-        device_id TEXT,
-        number TEXT,
-        name TEXT DEFAULT 'unknown',
-        type TEXT,
-        timestamp INTEGER,
-        duration INTEGER,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )
-    `, () => {
-      // Safely ensure name column exists for older database files
-      db.run("ALTER TABLE call_logs ADD COLUMN name TEXT DEFAULT 'unknown'", (err) => {
-        if (err && !err.message.includes("duplicate column name")) {
-          console.log("Database schema is up-to-date.");
-        }
-      });
-    });
-  }
+// Connect to MongoDB
+mongoose.connect(MONGODB_URI)
+  .then(() => console.log('✅ Connected to MongoDB Atlas successfully.'))
+  .catch((err) => console.error('❌ MongoDB connection error:', err.message));
+
+// Define CallLog Schema & Model
+const callLogSchema = new mongoose.Schema({
+  _id: { type: String, required: true }, // same as call_id
+  device_id: { type: String, default: 'unknown' },
+  number: { type: String, required: true },
+  name: { type: String, default: 'unknown' },
+  type: { type: String, required: true }, // INCOMING, OUTGOING, MISSED, REJECTED
+  timestamp: { type: Number, required: true },
+  duration: { type: Number, default: 0 },
+  created_at: { type: Date, default: Date.now }
 });
+
+const CallLog = mongoose.model('CallLog', callLogSchema);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -54,49 +45,60 @@ const authenticate = (req, res, next) => {
 };
 
 // API Endpoint to upload call logs (invoked by Android app)
-app.post('/api/call-logs', authenticate, (req, res) => {
+app.post('/api/call-logs', authenticate, async (req, res) => {
   const { device_id, call_id, number, name, type, timestamp, duration } = req.body;
 
   if (!call_id || !number || !type || !timestamp) {
     return res.status(400).json({ success: false, error: 'Missing required parameters' });
   }
 
-  const query = `
-    INSERT INTO call_logs (id, device_id, number, name, type, timestamp, duration)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      device_id=excluded.device_id,
-      number=excluded.number,
-      name=excluded.name,
-      type=excluded.type,
-      timestamp=excluded.timestamp,
-      duration=excluded.duration
-  `;
-
-  db.run(query, [call_id, device_id || 'unknown', number, name || 'unknown', type, timestamp, duration || 0], function(err) {
-    if (err) {
-      console.error('Database insert error:', err.message);
-      return res.status(500).json({ success: false, error: 'Database insertion failed' });
-    }
+  try {
+    await CallLog.findOneAndUpdate(
+      { _id: call_id },
+      {
+        _id: call_id,
+        device_id: device_id || 'unknown',
+        number,
+        name: name || 'unknown',
+        type,
+        timestamp,
+        duration: duration || 0
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
     console.log(`[API] Intercepted call logged: ID=${call_id}, Name=${name}, Num=${number}, Type=${type}`);
     res.json({ success: true, message: 'Call log saved successfully' });
-  });
+  } catch (err) {
+    console.error('Database insert error:', err.message);
+    res.status(500).json({ success: false, error: 'Database insertion failed' });
+  }
 });
 
 // API Endpoint for the dashboard to fetch logs
-app.get('/api/logs', (req, res) => {
-  // Simple check for dashboard dashboard access via token
+app.get('/api/logs', async (req, res) => {
+  // Simple check for dashboard access via token
   const token = req.query.token;
   if (token !== SECURITY_TOKEN) {
     return res.status(403).json({ success: false, error: 'Invalid security token' });
   }
 
-  db.all('SELECT * FROM call_logs ORDER BY timestamp DESC LIMIT 100', [], (err, rows) => {
-    if (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
-    res.json({ success: true, logs: rows });
-  });
+  try {
+    const logs = await CallLog.find().sort({ timestamp: -1 }).limit(100).lean();
+    // Map _id to id for frontend compatibility
+    const formattedLogs = logs.map(log => ({
+      id: log._id,
+      device_id: log.device_id,
+      number: log.number,
+      name: log.name,
+      type: log.type,
+      timestamp: log.timestamp,
+      duration: log.duration,
+      created_at: log.created_at
+    }));
+    res.json({ success: true, logs: formattedLogs });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // Web Dashboard Route
